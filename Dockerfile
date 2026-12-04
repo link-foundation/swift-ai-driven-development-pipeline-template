@@ -1,4 +1,4 @@
-FROM swift:6.4.1-noble@sha256:6304481cf2717966b7ba175162e397ea2f2cc3161909f2b2a5cf40036079a0f7 AS build
+FROM swift:6.4.2-noble@sha256:97b9d09f1e922ee794067ea8eec4874083c97d2d5027a6a409e398d82ebca016 AS build
 WORKDIR /package
 COPY Package* ./
 COPY Sources Sources
@@ -8,7 +8,7 @@ RUN set -eu; \
     swift build -c release -j 2 --product swift-pipeline-example "$@"; \
     cp "$(swift build -c release --show-bin-path)/swift-pipeline-example" /swift-pipeline-example
 
-FROM swift:6.4.1-noble-slim@sha256:503a11af64a22b3f80335cbe7d7189f67689bbe026c482ae17e1ece453f31cd5
+FROM swift:6.4.2-noble-slim@sha256:3bb412f41b0edc30b49e8cf41ae4f41c308e88212fef4ec4cc9a172db9ce9883
 COPY --from=build /swift-pipeline-example /usr/local/bin/
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/swift-pipeline-example"]
