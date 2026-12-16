@@ -50,3 +50,12 @@ class ImageTests(unittest.TestCase):
     def test_digest_mismatch(self):
         with self.assertRaisesRegex(ValueError, "digest mismatch"):
             self.replay(0, corrupt=True)
+
+    def test_partial_selection_never_downloads_another_architecture(self):
+        with patch.object(images.time, "sleep"), patch.object(
+            subprocess, "check_output", return_value='{"artifacts":[{"name":"swift-image-amd64"}]}'
+        ) as select, patch.object(subprocess, "run") as fetch:
+            with self.assertRaises(FileNotFoundError):
+                images.download("a/b", 1, "arm64", Path("."))
+            self.assertEqual(select.call_count, 3)
+            fetch.assert_not_called()

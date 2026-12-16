@@ -35,6 +35,9 @@ def repository():
             metadata.CHANGELOG.write_text("# Changelog\n\nInitial notes.\n")
             metadata.CHANGESETS.mkdir()
             Path("Package.swift").write_text("// Swift package fixture\n")
+            workflow = Path(".github/workflows/swift-tag.yml")
+            workflow.parent.mkdir(parents=True)
+            workflow.touch()
             metadata.git("add", ".")
             metadata.git("commit", "-m", "Fixture")
             yield Path(directory)
@@ -144,6 +147,17 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn("version=v0.1.0", out.read_text())
 
 
+    def test_new_release_requires_tag_workflow(self):
+        with repository():
+            metadata.git("rm", ".github/workflows/swift-tag.yml")
+            changeset("patch.md", "patch\nFix\n")
+            parent = metadata.git("rev-parse", "HEAD")
+            entries = metadata.read_changesets()
+            metadata.advance("0.0.1", entries)
+            metadata.git("commit", "-m", "Release")
+            with self.assertRaisesRegex(ValueError, "Missing tag qualification"):
+                release.verify_generated(parent, "v0.0.1", entries)
+
     def test_generated_commit_guards(self):
         with repository():
             changeset("patch.md", "patch\nFix\n")
@@ -167,10 +181,6 @@ class ReleaseTests(unittest.TestCase):
 
     def test_tag_qualification_gates_release(self):
         with repository(), patch.dict(os.environ, GITHUB_REPOSITORY="a/b"):
-            workflow = Path(".github/workflows/swift-tag.yml")
-            workflow.parent.mkdir(parents=True)
-            workflow.touch()
-            metadata.git("add", workflow)
             changeset("patch.md", "patch\nFix\n")
             metadata.advance("0.0.1", metadata.read_changesets())
             metadata.git("commit", "-m", "Release")

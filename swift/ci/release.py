@@ -12,6 +12,7 @@ import time
 from metadata import CHANGELOG, CHANGESETS, INITIAL_VERSION, SEMVER, VERSION_FILE, advance, git
 from metadata import next_version, notes_for_tag, read_changesets, version
 
+TAG_WORKFLOW = "swift-tag.yml"
 REMOTE = ["git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 
 
@@ -87,6 +88,8 @@ def verify_generated(parent, tag, entries):
     if tag != f"v{expected}":
         raise ValueError("Unexpected release tag.")
     verify_metadata(commit, tag)
+    if not git("ls-tree", "--name-only", commit, "--", f".github/workflows/{TAG_WORKFLOW}"):
+        raise ValueError("Missing tag qualification workflow in generated commit.")
 
 
 def qualify_tag(tag, commit):
@@ -102,11 +105,10 @@ def qualify_tag(tag, commit):
             raise ValueError(f"{tag} does not point to {commit}.")
 
     check_remote()
-    workflow = "swift-tag.yml"
     summary = f"{tag} — parent `{parent}`, generated commit `{commit}`"
-    if git("ls-tree", "--name-only", commit, "--", f".github/workflows/{workflow}"):
+    if git("ls-tree", "--name-only", commit, "--", f".github/workflows/{TAG_WORKFLOW}"):
         api = f"repos/{repository()}/actions"
-        dispatch = github("api", f"{api}/workflows/{workflow}/dispatches", "-f", f"ref={tag}",
+        dispatch = github("api", f"{api}/workflows/{TAG_WORKFLOW}/dispatches", "-f", f"ref={tag}",
                           "-f", f"inputs[expected]={commit}", "-F", "return_run_details=true")
         run_id = json.loads(dispatch)["workflow_run_id"]
         while True:  # Bounded by the release writer's job timeout.
