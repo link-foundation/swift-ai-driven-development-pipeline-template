@@ -66,10 +66,75 @@ def check_archive(ref):
     print(f"{ref} source archive: {size} bytes.", flush=True)
 
 
+def verify_metadata(commit, tag):
+    target = tag.removeprefix("v")
+    changelog = git("show", f"{commit}:{CHANGELOG}")
+    headings = re.findall(r"(?m)^## \[(.*?)\]$", changelog)
+    if git("show", f"{commit}:{VERSION_FILE}") != target or headings[:1] != [target]:
+        raise ValueError(f"{commit} has stale version metadata for {tag}.")
+
+
+def verify_generated(parent, tag, entries):
+    commit = git("rev-parse", "HEAD")
+    if git("show", "-s", "--format=%P", commit) != parent:
+        raise ValueError("Unexpected release parent.")
+    paths = set(git("diff", "--name-only", "--no-renames", parent, commit).splitlines())
+    if paths != {str(VERSION_FILE), str(CHANGELOG), *(str(entry.path) for entry in entries)}:
+        raise ValueError("Unexpected release paths.")
+    if git("ls-tree", "-r", "--name-only", commit, "--", *(entry.path for entry in entries)):
+        raise ValueError("Unconsumed changesets.")
+    expected = next_version(git("show", f"{parent}:{VERSION_FILE}"), entries)
+    if tag != f"v{expected}":
+        raise ValueError("Unexpected release tag.")
+    verify_metadata(commit, tag)
+
+
+def qualify_tag(tag, commit):
+    verify_metadata(commit, tag)
+    parent = git("rev-parse", f"{commit}^")
+    ref = f"refs/tags/{tag}"
+
+    def check_remote():
+        refs = subprocess.check_output([*REMOTE, "ls-remote", "--exit-code", "origin", ref, ref + "^{}"],
+                                       text=True)
+        targets = {name: sha for sha, name in (line.split() for line in refs.splitlines())}
+        if targets.get(ref + "^{}", targets.get(ref)) != commit:
+            raise ValueError(f"{tag} does not point to {commit}.")
+
+    check_remote()
+    workflow = "swift-tag.yml"
+    summary = f"{tag} — parent `{parent}`, generated commit `{commit}`"
+    if git("ls-tree", "--name-only", commit, "--", f".github/workflows/{workflow}"):
+        api = f"repos/{repository()}/actions"
+        dispatch = github("api", f"{api}/workflows/{workflow}/dispatches", "-f", f"ref={tag}",
+                          "-f", f"inputs[expected]={commit}", "-F", "return_run_details=true")
+        run_id = json.loads(dispatch)["workflow_run_id"]
+        while True:  # Bounded by the release writer's job timeout.
+            run = json.loads(github("api", f"{api}/runs/{run_id}"))
+            if run["head_sha"] != commit:
+                raise ValueError("Tag qualification targeted another commit.")
+            if run["status"] == "completed":
+                if run["conclusion"] != "success":
+                    raise ValueError(f"Tag qualification failed: {run['html_url']}")
+                summary += f" — [qualification]({run['html_url']})"
+                break
+            time.sleep(20)
+        check_remote()
+    else:
+        summary += " — restoring a historical tag predating tag qualification"
+    print(summary, flush=True)
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+            print(summary, file=stream)
+    return summary
+
+
 def publish_release(tag):
+    commit = git("rev-parse", f"refs/tags/{tag}^{{commit}}")
+    summary = qualify_tag(tag, commit)
     with tempfile.TemporaryDirectory() as directory:
         notes = Path(directory, "notes.md")
-        notes.write_text(notes_for_tag(tag), encoding="utf-8")
+        notes.write_text(notes_for_tag(tag) + "\n" + summary + "\n", encoding="utf-8")
         github("release", "create", tag, "--verify-tag", "--title", tag, "--notes-file", str(notes),
                "--repo", repository())
     print(f"Published GitHub Release {tag}.", flush=True)
@@ -150,6 +215,7 @@ def publish(validated, branch):
             raise ValueError(f"{tag} already exists. Investigate the duplicate version before retrying.")
         advance(target, entries)
         git("commit", "-m", f"chore(release): {tag}")
+        verify_generated(tip, tag, entries)
         check_archive("HEAD")
         push = subprocess.run([*REMOTE, "push", "--atomic", "origin", f"HEAD:refs/heads/{branch}",
                                f"HEAD:refs/tags/{tag}"], capture_output=True, text=True)

@@ -32,3 +32,7 @@ Set `ENABLE_SWIFT_IMAGE_CHECKS=true` in Actions variables to smoke-test native O
 Keep the Swift pipeline assets under `./swift` and use a small repository-level caller. SwiftPM can continue resolving a root manifest for consumers. See the [copy and configuration steps](docs/monorepo.md), including the proposed migration for `link-foundation/ui`.
 
 The [issue #1 case study](docs/case-studies/issue-1/README.md) maps the requirements and Hive Mind practices to implementation and verification.
+
+Before the atomic push, the writer checks the generated commit's parent, changed files, version and changelog. Since pushes with the Actions token do not start another push workflow, the writer needs `actions: write` to dispatch **Swift Tag Qualification** on the new tag. This read-only workflow checks the expected SHA and runs the full shared Swift CI suite. The SwiftPM tag is already visible during qualification. GitHub Release creation and image publication wait for success. Release notes and the job summary link the result and list both commits. Retrying a missing Release repeats qualification for tags containing the workflow. Older tags retain the original recovery path.
+
+The image publisher downloads the exact amd64 and arm64 artifacts from the current run. It retries lookup or transport failures up to three total attempts per architecture, checks the archive digest and extracts only the expected tar before registry login.
