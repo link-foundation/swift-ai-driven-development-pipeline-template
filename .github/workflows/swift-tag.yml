@@ -1,0 +1,29 @@
+name: Swift Tag Qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected:
+        description: Exact generated commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require the expected tagged commit
+        env:
+          EXPECTED: ${{ inputs.expected }}
+        run: test "$GITHUB_REF_TYPE" = tag && test "$GITHUB_SHA" = "$EXPECTED"
+
+  qualify:
+    needs: identity
+    uses: ./.github/workflows/swift-ci.yml # zizmor: ignore[self-repository] actionlint requires relative syntax.
+    with:
+      mode: standalone
+      full-validation: true

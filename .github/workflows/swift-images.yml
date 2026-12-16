@@ -84,13 +84,17 @@ jobs:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
     permissions:
+      actions: read
+      contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          pattern: swift-image-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/images
+          persist-credentials: false
+      - name: Download and verify both native images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 swift/ci/images.py
       - name: Push platform images and assemble the versioned index
         env:
           GH_TOKEN: ${{ github.token }}

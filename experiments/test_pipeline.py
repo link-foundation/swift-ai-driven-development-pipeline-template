@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager, redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -34,6 +35,9 @@ def repository():
             metadata.CHANGELOG.write_text("# Changelog\n\nInitial notes.\n")
             metadata.CHANGESETS.mkdir()
             Path("Package.swift").write_text("// Swift package fixture\n")
+            workflow = Path(".github/workflows/swift-tag.yml")
+            workflow.parent.mkdir(parents=True)
+            workflow.touch()
             metadata.git("add", ".")
             metadata.git("commit", "-m", "Fixture")
             yield Path(directory)
@@ -142,6 +146,62 @@ class ReleaseTests(unittest.TestCase):
                     repair.assert_called_once_with("v0.1.0")
                 self.assertIn("version=v0.1.0", out.read_text())
 
+
+    def test_new_release_requires_tag_workflow(self):
+        with repository():
+            metadata.git("rm", ".github/workflows/swift-tag.yml")
+            changeset("patch.md", "patch\nFix\n")
+            parent = metadata.git("rev-parse", "HEAD")
+            entries = metadata.read_changesets()
+            metadata.advance("0.0.1", entries)
+            metadata.git("commit", "-m", "Release")
+            with self.assertRaisesRegex(ValueError, "Missing tag qualification"):
+                release.verify_generated(parent, "v0.0.1", entries)
+
+    def test_generated_commit_guards(self):
+        with repository():
+            changeset("patch.md", "patch\nFix\n")
+            parent = metadata.git("rev-parse", "HEAD")
+            entries = metadata.read_changesets()
+            metadata.advance("0.0.1", entries)
+            metadata.git("commit", "-m", "Release")
+            release.verify_generated(parent, "v0.0.1", entries)
+            with self.assertRaisesRegex(ValueError, "parent"):
+                release.verify_generated("HEAD", "v0.0.1", entries)
+            with self.assertRaisesRegex(ValueError, "tag"):
+                release.verify_generated(parent, "v0.0.2", entries)
+            metadata.VERSION_FILE.write_text("0.0.0\n")
+            metadata.git("commit", "-am", "Stale metadata", "--amend")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                release.verify_metadata("HEAD", "v0.0.1")
+            Path("Package.swift").write_text("unexpected")
+            metadata.git("commit", "-am", "Source change", "--amend")
+            with self.assertRaisesRegex(ValueError, "paths"):
+                release.verify_generated(parent, "v0.0.1", entries)
+
+    def test_tag_qualification_gates_release(self):
+        with repository(), patch.dict(os.environ, GITHUB_REPOSITORY="a/b"):
+            changeset("patch.md", "patch\nFix\n")
+            metadata.advance("0.0.1", metadata.read_changesets())
+            metadata.git("commit", "-m", "Release")
+            commit = metadata.git("rev-parse", "HEAD")
+            tag = "v0.0.1"
+            metadata.git("tag", tag)
+            metadata.git("remote", "add", "origin", ".")
+            dispatch = '{"workflow_run_id":42}'
+            result = dict(status="completed", head_sha=commit, conclusion="success", html_url="url")
+            for override in [dict(head_sha="other"), dict(conclusion="failure"), {}]:
+                with patch.object(release, "github", side_effect=[dispatch, json.dumps(result | override), ""]) as api:
+                    if override:
+                        with self.assertRaises(ValueError):
+                            release.publish_release(tag)
+                        self.assertEqual(api.call_count, 2)
+                    else:
+                        release.publish_release(tag)
+                        self.assertEqual(api.call_args.args[:2], ("release", "create"))
+            metadata.git("tag", "-f", tag, "HEAD^")
+            with self.assertRaisesRegex(ValueError, "does not point"):
+                release.qualify_tag(tag, commit)
 
 class RegistryTests(unittest.TestCase):
     def test_write_probe_cancels_empty_upload(self):

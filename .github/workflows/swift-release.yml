@@ -57,8 +57,9 @@ jobs:
     if: >-
       !cancelled() && needs.qualify.result == 'success' && needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 60
     permissions:
+      actions: write
       contents: write
     concurrency:
       group: main-writer-${{ github.repository }}-main
