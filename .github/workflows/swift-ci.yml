@@ -99,7 +99,7 @@ jobs:
         env:
           CODE_CHANGED: ${{ needs.detect.outputs.code }}
         run: python3 "$PIPELINE/check-changesets.py" "$CI_BASE" "$CODE_CHANGED"
-      - uses: tryswift/setup-swift@ce5fe39afee72fd792fabab6db8ec3005962daf7 # v1.2.0
+      - uses: tryswift/setup-swift@8878a700c23da36ceec2cc4951e23013277683eb # v1.3.0
         if: needs.detect.outputs.swift == 'true'
         with:
           swift-version: ${{ inputs.swift-version || '6.4.1' }}
@@ -137,7 +137,7 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo \
             rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
       - name: Audit workflow security
-        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: false
           annotations: true
@@ -231,7 +231,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CI_BASE: ${{ needs.detect.outputs.base }}
         run: bash "$PIPELINE/checkout-base.sh"
-      - uses: tryswift/setup-swift@ce5fe39afee72fd792fabab6db8ec3005962daf7 # v1.2.0
+      - uses: tryswift/setup-swift@8878a700c23da36ceec2cc4951e23013277683eb # v1.3.0
         with:
           swift-version: ${{ inputs.swift-version || '6.4.1' }}
           use-preinstalled: 'true'
