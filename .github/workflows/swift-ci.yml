@@ -40,6 +40,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
   PIPELINE: ${{ inputs.pipeline-directory || 'swift/ci' }}
   SWIFT_PACKAGE: ${{ inputs.package-directory || '.' }}
   SWIFT_SOURCES: ${{ inputs.source-paths || '' }}
