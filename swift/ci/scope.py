@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+from reuse import reusable
 
 
 def matches(path, scopes):
@@ -25,7 +26,7 @@ def classify(paths, source, pipeline, standalone):
         for path in paths
     )
     workflows = any(path.startswith(".github/") for path in paths)
-    tooling = any(matches(path, [pipeline, "experiments/test_pipeline.py"]) or Path(path).name == ".swift-format" for path in paths)
+    tooling = any(matches(path, [pipeline, "experiments"]) or Path(path).name == ".swift-format" for path in paths)
     doc_inputs = [path for path in paths if standalone or matches(path, [pipeline, *source])]
     return {
         "code": code,
@@ -55,6 +56,9 @@ def main():
     if not source:
         source = [str(Path(options.package))]
     results = classify(changed_paths(options.base), source, options.pipeline, options.mode == "standalone")
+    if results["swift"] and reusable(options.base):
+        print("::notice::Reusing successful native checks for added development logs.")
+        results["swift"] = results["container"] = False
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for key, value in results.items():
             assignment = f"{key}={str(value).lower()}"
