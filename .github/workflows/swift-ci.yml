@@ -40,6 +40,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
   PIPELINE: ${{ inputs.pipeline-directory || 'swift/ci' }}
   SWIFT_PACKAGE: ${{ inputs.package-directory || '.' }}
   SWIFT_SOURCES: ${{ inputs.source-paths || '' }}
@@ -47,6 +50,9 @@ env:
 
 jobs:
   detect:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -73,6 +79,7 @@ jobs:
       - name: Determine check scopes
         id: scope
         env:
+          GH_TOKEN: ${{ github.token }}
           CI_BASE: ${{ steps.snapshot.outputs.base }}
         run: python3 "$PIPELINE/scope.py" "$CI_BASE" "$SWIFT_PACKAGE" "$PIPELINE" "$SWIFT_SOURCES" "$SWIFT_MODE"
 
@@ -212,9 +219,12 @@ jobs:
   tests:
     needs: [detect, quality, workflows, docs, dependencies]
     if: >-
-      !cancelled() && needs.detect.outputs.swift == 'true' &&
+      !cancelled() && needs.detect.result == 'success' && needs.detect.outputs.swift == 'true' &&
       needs.quality.result == 'success' && needs.dependencies.result == 'success' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      ((needs.workflows.result == 'success' && needs.detect.outputs.workflows == 'true') ||
+       (needs.workflows.result == 'skipped' && needs.detect.outputs.workflows == 'false')) &&
+      ((needs.docs.result == 'success' && needs.detect.outputs.docs == 'true') ||
+       (needs.docs.result == 'skipped' && needs.detect.outputs.docs == 'false'))
     strategy:
       fail-fast: false
       matrix:
@@ -248,7 +258,7 @@ jobs:
   container:
     needs: [detect, tests, quality]
     if: >-
-      !cancelled() && needs.detect.outputs.container == 'true' &&
+      !cancelled() && needs.detect.result == 'success' && needs.detect.outputs.container == 'true' &&
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
       vars.ENABLE_SWIFT_IMAGE_CHECKS == 'true' && needs.quality.result == 'success' &&
       (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.detect.outputs.swift == 'false'))
@@ -317,7 +327,7 @@ jobs:
           failed = False
           for name, needed in expected.items():
               result = jobs[name]["result"]
-              if (needed and result != "success") or result in ("failure", "cancelled"):
+              if result != ("success" if needed else "skipped"):
                   print(f"::error::{name}: {result}")
                   failed = True
           if os.environ["ENABLE_IMAGES"] != "true" and scope.get("container") == "true":

@@ -11,11 +11,17 @@ on:
         default: ''
 
 permissions:
+  actions: read
   contents: read
 
 defaults:
   run:
     shell: bash
+
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 
 jobs:
   prepare:
@@ -106,7 +112,7 @@ jobs:
     if: >-
       !cancelled() && needs.qualify.result == 'success' && vars.ENABLE_SWIFT_IMAGES == 'true' &&
       (needs.verify-source.result == 'success' || needs.verify-source.result == 'skipped') &&
-      ((needs.prepare.outputs.image-version != '' && needs.publish.result != 'failure' && needs.publish.result != 'cancelled') ||
+      ((needs.prepare.outputs.image-version != '' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')) ||
       (needs.publish.result == 'success' && needs.publish.outputs.version != '') ||
       (needs.publish.result == 'skipped' && needs.prepare.outputs.publish == 'false' && needs.prepare.outputs.version != ''))
     permissions:

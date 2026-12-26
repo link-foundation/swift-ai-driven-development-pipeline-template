@@ -19,6 +19,10 @@ The hook lints staged Swift and checks staged contents for secrets. The formatti
 
 In repository rulesets, require the final **Swift pipeline status** check from the Swift Checks workflow and require branches to be up to date before merging, or enable a merge queue. The workflow runs for every PR and reports skipped work through its status check. CI scans introduced commits for secrets, tests the merge against the current base snapshot, and runs compilation and tests after smaller checks pass. Merge queue runs check the actual queued merge SHA. PR workflows use read-only permissions and support forks.
 
+On a PR update that adds only files under `dev/log/`, CI can reuse native results from the previous successful head of the same PR and workflow. The current base must already be in that head and the checked merge tree must match the new head. Missing evidence falls back to normal checks. Changeset validation and secret scanning always use the full PR base. The staged hook and CI share [Gitleaks rules](swift/ci/gitleaks.toml) for generated session transcripts.
+
+The [recovery workflow](.github/workflows/rerun-unacquired.yml) runs from the default branch. It retries failed jobs up to twice when GitHub confirms a hosted runner was never acquired and the only other failure is the dependent status verdict. The gate stays failed until checks pass. After attempt three, inspect the job annotations and current head before using **Re-run failed jobs**.
+
 ## Release
 
 Add a [changeset](swift/ci/changesets/README.md) for Swift source or package changes. Documentation-only PRs can skip the changeset. A push to `main` with pending changesets builds and tests the tree and publishes the highest semantic-version bump. The initial changeset produces `v0.1.0`. GitHub's job token authorizes publishing. Configure the branch and tag rulesets so GitHub Actions can atomically push the generated release commit and its tag. A policy rejection fails with the original Git error and an instruction for the repository owner. A write probe verifies the token before the builds, and the atomic push enforces the branch and tag rules.

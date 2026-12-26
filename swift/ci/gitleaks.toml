@@ -1,0 +1,25 @@
+# Remove after verifying the upstream fix for gitleaks/gitleaks#1898.
+[extend]
+useDefault = true
+
+# A fragment can contain an entire session. An incidental prefix in encoded
+# output activates the default rule for every Git pin and metadata hash in it.
+# Keep prefixed tokens, all other rules and every other path unchanged.
+[[rules]]
+id = "sourcegraph-access-token"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^dev/log/issues/[0-9]+/pulls/[0-9]+/sessions/[a-f0-9-]+/(codex-[a-f0-9-]+\.jsonl|solve\.log)$''']
+regexTarget = "secret"
+regexes = ['''^[a-f0-9]{40}$''']
+
+# For the legacy bare format, require local service context in these logs.
+[[rules]]
+id = "session-sourcegraph-legacy"
+description = "Legacy Sourcegraph token in a development session"
+path = '''^dev/log/issues/[0-9]+/pulls/[0-9]+/sessions/[a-f0-9-]+/(codex-[a-f0-9-]+\.jsonl|solve\.log)$'''
+keywords = ["sourcegraph"]
+regex = '''(?is)sourcegraph.{0,80}?\b([a-f0-9]{40})\b'''
+secretGroup = 1
+entropy = 3
