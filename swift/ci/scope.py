@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+
 from reuse import reusable
 
 
@@ -59,13 +60,13 @@ def main():
     if results["swift"] and reusable(options.base):
         print("::notice::Reusing successful native checks for added development logs.")
         results["swift"] = results["container"] = False
+    elif not results["swift"]:
+        print("::notice::Swift build and tests skipped because no Swift inputs changed.")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for key, value in results.items():
             assignment = f"{key}={str(value).lower()}"
             print(assignment)
             print(assignment, file=output)
-    if not results["swift"]:
-        print("::notice::Swift build and tests skipped because no Swift inputs changed.")
 
 
 if __name__ == "__main__":

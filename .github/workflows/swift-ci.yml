@@ -219,7 +219,7 @@ jobs:
   tests:
     needs: [detect, quality, workflows, docs, dependencies]
     if: >-
-      !cancelled() && needs.detect.outputs.swift == 'true' &&
+      !cancelled() && needs.detect.result == 'success' && needs.detect.outputs.swift == 'true' &&
       needs.quality.result == 'success' && needs.dependencies.result == 'success' &&
       ((needs.workflows.result == 'success' && needs.detect.outputs.workflows == 'true') ||
        (needs.workflows.result == 'skipped' && needs.detect.outputs.workflows == 'false')) &&
@@ -258,7 +258,7 @@ jobs:
   container:
     needs: [detect, tests, quality]
     if: >-
-      !cancelled() && needs.detect.outputs.container == 'true' &&
+      !cancelled() && needs.detect.result == 'success' && needs.detect.outputs.container == 'true' &&
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
       vars.ENABLE_SWIFT_IMAGE_CHECKS == 'true' && needs.quality.result == 'success' &&
       (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.detect.outputs.swift == 'false'))

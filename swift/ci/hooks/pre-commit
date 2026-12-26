@@ -3,4 +3,4 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 python3 swift/ci/check_swift.py --staged
-gitleaks git --staged --pre-commit --redact --no-banner
+gitleaks git --config swift/ci/gitleaks.toml --staged --pre-commit --redact --no-banner
