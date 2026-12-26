@@ -9,4 +9,4 @@ else
   args=(git /repo)
 fi
 docker run --rm -v "$PWD:/repo:ro" -w /repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory \
-  -e GIT_CONFIG_VALUE_0=/repo "$image" "${args[@]}" --redact --no-banner
+  -e GIT_CONFIG_VALUE_0=/repo "$image" "${args[@]}" --config "${PIPELINE:-swift/ci}/gitleaks.toml" --redact --no-banner
