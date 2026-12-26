@@ -221,7 +221,10 @@ jobs:
     if: >-
       !cancelled() && needs.detect.outputs.swift == 'true' &&
       needs.quality.result == 'success' && needs.dependencies.result == 'success' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      ((needs.workflows.result == 'success' && needs.detect.outputs.workflows == 'true') ||
+       (needs.workflows.result == 'skipped' && needs.detect.outputs.workflows == 'false')) &&
+      ((needs.docs.result == 'success' && needs.detect.outputs.docs == 'true') ||
+       (needs.docs.result == 'skipped' && needs.detect.outputs.docs == 'false'))
     strategy:
       fail-fast: false
       matrix:
@@ -324,7 +327,7 @@ jobs:
           failed = False
           for name, needed in expected.items():
               result = jobs[name]["result"]
-              if (needed and result != "success") or result in ("failure", "cancelled"):
+              if result != ("success" if needed else "skipped"):
                   print(f"::error::{name}: {result}")
                   failed = True
           if os.environ["ENABLE_IMAGES"] != "true" and scope.get("container") == "true":
